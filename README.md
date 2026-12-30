@@ -1,3 +1,34 @@
+# BetterGI Pocket · 矿物版（非官方二改）
+
+> 本仓库是 [babalae/bettergi-pocket](https://github.com/babalae/bettergi-pocket) 的非官方二改版本，
+> 在其基础上补齐矿物路线所需的挖矿与战斗动作，并内置官方脚本仓库的矿物路线。
+> 上游 BetterGI（[babalae/better-genshin-impact](https://github.com/babalae/better-genshin-impact)）为 GPL-3.0，
+> 本仓库同样以 GPL-3.0 发布，并保留全部上游署名。
+
+## 相对上游的改动
+
+| 文件 | 改动 |
+| --- | --- |
+| `app/.../pathing/model/PathingRoute.kt` | `mining` / `combat_script` / `fight` / `pick_around` 标记为支持 |
+| `app/.../pathing/executor/PathExecutor.kt` | 新增挖矿、战斗脚本（子集解析）、战斗、周围拾取动作实现 |
+| `app/.../pathing/settings/RouteCatalog.kt` | 路线界面默认目录改为「矿物」 |
+| `tools/filter-mineral-routes.ps1` | 新增：剔除非提瓦特地图与含不支持动作的矿物路线 |
+| `tools/sync-pathing-assets.ps1` | 同步「地方特产」与「矿物」两个分类 |
+| `tools/verify-apk.ps1` | 允许 APK 内包含矿物路线 |
+| `.github/workflows/build-apks.yml` | 拉取并过滤矿物路线 |
+
+## 已知限制
+
+- 战斗为简化实现：按固定节奏普攻、战技、爆发，不解析完整战斗策略，也不做战斗结束检测，可能多打或少打。
+- 只支持提瓦特地表地图；层岩巨渊、渊下宫、旧日之海、远古圣山等路线在构建时剔除。
+- 仍不支持 `linnea_mining`（莉奈娅挖矿）、`nahida_collect`、`up_down_grab_leaf`（四叶印）等动作，含这些动作的路线会被剔除。
+- 标定来自上游 3040×1904 平板，其他分辨率与机型需要自行标定 `layout.json`。
+- 挖矿成功率未做真机验证；使用第三方自动化工具存在账号风险，请自行评估。
+
+---
+
+以下为上游 README 原文。
+
 # BetterGI Pocket
 
 更好的原神（BetterGI）的 Android 口袋版。通过悬浮球在游戏上方提供屏幕识别、自动对话和地图追踪。

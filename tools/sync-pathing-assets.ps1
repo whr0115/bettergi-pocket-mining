@@ -68,14 +68,19 @@ if (Test-Path $RouteDir) {
         }
         Remove-Item -LiteralPath $resolvedRoutes -Recurse -Force
     }
-    # 只同步地方特产，重新同步也不会带回其他分类；索引保留「地方特产/」前缀。
-    Get-ChildItem -LiteralPath $specialtyDir -Recurse -File -Filter *.json | ForEach-Object {
-        $rel = $_.FullName.Substring($RouteDir.Length).TrimStart('\', '/').Replace('\', '/')
-        $target = Join-Path $destRoutes ($rel.Replace('/', '\'))
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-        Copy-Item -LiteralPath $_.FullName -Destination $target -Force
-        $indexLines.Add($rel)
-        $script:routeCount++
+    # 同步「地方特产」与可选的「矿物」分类；索引保留分类前缀。
+    $categoryDirs = @($specialtyDir)
+    $mineralDir = Join-Path $RouteDir "矿物"
+    if (Test-Path -LiteralPath $mineralDir) { $categoryDirs += $mineralDir }
+    foreach ($categoryDir in $categoryDirs) {
+        Get-ChildItem -LiteralPath $categoryDir -Recurse -File -Filter *.json | ForEach-Object {
+            $rel = $_.FullName.Substring($RouteDir.Length).TrimStart('\', '/').Replace('\', '/')
+            $target = Join-Path $destRoutes ($rel.Replace('/', '\'))
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+            Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+            $indexLines.Add($rel)
+            $script:routeCount++
+        }
     }
     $indexLines.Sort([StringComparer]::Ordinal)
     $indexPath = Join-Path $destRoot "routes-index.txt"

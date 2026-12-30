@@ -432,10 +432,209 @@ class PathExecutor(
 
     private fun afterMove(waypoint: WaypointForTrack) {
         waypoint.action?.let { if (PathingParty.elementFor(it) != null) party?.collect(it) }
-        if (waypoint.action == PathAction.UseGadget) {
-            useGadget(waypoint)
-            runtime.delay(1000)
+        when (waypoint.action) {
+            PathAction.UseGadget -> {
+                useGadget(waypoint)
+                runtime.delay(1000)
+            }
+            PathAction.Mining -> mining(waypoint)
+            PathAction.CombatScript -> combatScript(waypoint)
+            PathAction.Fight -> fight(waypoint)
+            PathAction.PickAround -> pickAround(waypoint)
+            else -> Unit
         }
+    }
+
+    /** 矿物路线：面向矿点连续普攻并穿插拾取。 */
+    private fun mining(waypoint: WaypointForTrack) {
+        val rounds = waypoint.actionParams?.trim()?.toIntOrNull()?.coerceIn(1, 60) ?: MINING_ATTACK_ROUNDS
+        log("动作：挖矿（普攻 $rounds 次）")
+        input.releasePad()
+        input.releaseView()
+        for (i in 0 until rounds) {
+            if (runtime.cancelled) return
+            input.tapButton(GameButton.Attack)
+            runtime.delay(MINING_ATTACK_INTERVAL_MS)
+            if (i % 2 == 1) pickup()
+        }
+        settlePickup()
+    }
+
+    /** 战斗策略脚本：解析 BGI 脚本子集，未覆盖的片段记日志并跳过。 */
+    private fun combatScript(waypoint: WaypointForTrack) {
+        val script = waypoint.actionParams.orEmpty().trim()
+        if (script.isEmpty()) {
+            fight(waypoint)
+            return
+        }
+        log("动作：战斗脚本 $script")
+        input.releasePad()
+        input.releaseView()
+        val executed = runCombatScript(script)
+        if (executed == 0) log("战斗脚本没有可执行片段，退化为普攻循环")
+        attackLoop(COMBAT_TAIL_ROUNDS)
+    }
+
+    /** fight 动作：没有战斗策略可用时按固定节奏循环普攻与技能。 */
+    private fun fight(waypoint: WaypointForTrack) {
+        log("动作：战斗")
+        input.releasePad()
+        input.releaseView()
+        for (i in 0 until FIGHT_ROUNDS) {
+            if (runtime.cancelled) return
+            input.tapButton(GameButton.Attack)
+            runtime.delay(ATTACK_INTERVAL_MS)
+            if (i % 4 == 0) input.tapButton(GameButton.Skill)
+            if (i % 8 == 7) input.tapButton(GameButton.Burst)
+            if (i % 3 == 2) pickup()
+        }
+        settlePickup()
+    }
+
+    /** pick_around：原地小幅前后走位并反复拾取。 */
+    private fun pickAround(waypoint: WaypointForTrack) {
+        log("动作：周围拾取")
+        input.releasePad()
+        input.releaseView()
+        repeat(PICK_AROUND_ROUNDS) {
+            if (runtime.cancelled) return
+            pickup()
+            runtime.delay(PICKUP_SETTLE_MS)
+            movePad(0.0, PICK_AROUND_MOVE_SECONDS)
+            movePad(180.0, PICK_AROUND_MOVE_SECONDS)
+            pickup()
+            runtime.delay(PICKUP_SETTLE_MS)
+        }
+        settlePickup()
+    }
+
+    private fun attackLoop(rounds: Int) {
+        for (i in 0 until rounds) {
+            if (runtime.cancelled) return
+            input.tapButton(GameButton.Attack)
+            runtime.delay(ATTACK_INTERVAL_MS)
+            if (i % 3 == 2) pickup()
+        }
+    }
+
+    private fun settlePickup() {
+        input.releasePad()
+        repeat(3) {
+            pickup()
+            runtime.delay(PICKUP_SETTLE_MS)
+        }
+    }
+
+    private fun movePad(angle: Double, seconds: Double) {
+        if (runtime.cancelled) return
+        input.holdDirection(angle, 1.0)
+        runtime.delay((seconds * 1000).toLong())
+        input.releasePad()
+    }
+
+    private fun pressButton(button: GameButton, hold: Boolean) {
+        if (hold) {
+            input.holdButton(button)
+            runtime.delay(HOLD_BUTTON_MS)
+            input.releaseButton(button)
+        } else {
+            input.tapButton(button)
+        }
+        runtime.delay(ATTACK_INTERVAL_MS)
+    }
+
+    /** 返回实际执行的片段数。 */
+    private fun runCombatScript(script: String): Int {
+        var executed = 0
+        for (raw in script.split(',', ';')) {
+            if (runtime.cancelled) break
+            val token = normalizeScriptToken(raw)
+            if (token.isEmpty()) continue
+            val match = SCRIPT_TOKEN_REGEX.matchEntire(token)
+            if (match == null) {
+                log("战斗脚本片段无法识别：$token")
+                continue
+            }
+            val name = match.groupValues[1].lowercase()
+            val arg = match.groupValues[2].trim()
+            val hold = arg.equals("hold", ignoreCase = true)
+            val seconds = arg.toDoubleOrNull()
+            when (name) {
+                "attack" -> {
+                    input.tapButton(GameButton.Attack)
+                    runtime.delay(((seconds ?: 0.3) * 1000).toLong())
+                    executed++
+                }
+                "e" -> {
+                    pressButton(GameButton.Skill, hold)
+                    executed++
+                }
+                "q" -> {
+                    pressButton(GameButton.Burst, hold)
+                    executed++
+                }
+                "j", "jump" -> {
+                    input.tapButton(GameButton.Jump)
+                    runtime.delay(((seconds ?: 0.2) * 1000).toLong())
+                    executed++
+                }
+                "d", "dash" -> {
+                    input.tapButton(GameButton.Sprint)
+                    runtime.delay(((seconds ?: 0.2) * 1000).toLong())
+                    executed++
+                }
+                "w" -> {
+                    movePad(0.0, seconds ?: 0.2)
+                    executed++
+                }
+                "s" -> {
+                    movePad(180.0, seconds ?: 0.2)
+                    executed++
+                }
+                "a" -> {
+                    movePad(-90.0, seconds ?: 0.2)
+                    executed++
+                }
+                "wait", "ms" -> {
+                    runtime.delay(((seconds ?: 0.5) * 1000).toLong())
+                    executed++
+                }
+                "keypress" -> {
+                    if (arg.equals("f", ignoreCase = true)) pickup() else log("战斗脚本按键未支持：$token")
+                    runtime.delay(PICKUP_SETTLE_MS)
+                    executed++
+                }
+                "keydown" -> {
+                    when (arg.lowercase()) {
+                        "w" -> input.holdDirection(0.0, 1.0)
+                        "s" -> input.holdDirection(180.0, 1.0)
+                        "a" -> input.holdDirection(-90.0, 1.0)
+                        "d" -> input.holdDirection(90.0, 1.0)
+                        else -> log("战斗脚本按键未支持：$token")
+                    }
+                    executed++
+                }
+                "keyup" -> {
+                    input.releasePad()
+                    executed++
+                }
+                else -> log("战斗脚本片段未支持：$token")
+            }
+        }
+        input.releasePad()
+        return executed
+    }
+
+    /** 去掉片段前的角色名前缀，例如「钟离 d(0.2)」保留 d(0.2)。 */
+    private fun normalizeScriptToken(raw: String): String {
+        val token = raw.trim()
+        if (token.isEmpty()) return ""
+        val space = token.indexOf(' ')
+        if (space > 0) {
+            val head = token.substring(0, space)
+            if (head.any { it.code in 0x4E00..0x9FFF }) return token.substring(space + 1).trim()
+        }
+        return token
     }
 
     private fun stopFlying(waypoint: WaypointForTrack) {
@@ -673,4 +872,17 @@ class PathExecutor(
     private fun format(value: Double): String = String.format(java.util.Locale.US, "%.1f", value)
 
     private data class PositionSample(val point: Point2f, val extraMs: Int)
+
+    private companion object {
+        const val MINING_ATTACK_ROUNDS = 14
+        const val MINING_ATTACK_INTERVAL_MS = 320L
+        const val COMBAT_TAIL_ROUNDS = 12
+        const val FIGHT_ROUNDS = 16
+        const val ATTACK_INTERVAL_MS = 300L
+        const val HOLD_BUTTON_MS = 600L
+        const val PICK_AROUND_ROUNDS = 3
+        const val PICK_AROUND_MOVE_SECONDS = 0.25
+        const val PICKUP_SETTLE_MS = 150L
+        val SCRIPT_TOKEN_REGEX = Regex("^([A-Za-z_]+)\\s*(?:\\((.*)\\))?$")
+    }
 }

@@ -40,7 +40,9 @@ jobs:
           repository: babalae/bettergi-scripts-list
           ref: release
           path: .ci/routes
-          sparse-checkout: repo/pathing/地方特产
+          sparse-checkout: |
+            repo/pathing/地方特产
+            repo/pathing/矿物
           persist-credentials: false
 
       - name: Set up Java 21
@@ -57,6 +59,9 @@ jobs:
           $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
           & $sdkmanager --install 'platforms;android-36.1' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
           if ($LASTEXITCODE -ne 0) { throw 'Android SDK 安装失败' }
+
+      - name: Filter mineral routes
+        run: ./tools/filter-mineral-routes.ps1 -PathingDir .ci/routes/repo/pathing
 
       - name: Download and synchronize map assets
         run: |
@@ -134,7 +139,9 @@ jobs:
           repository: babalae/bettergi-scripts-list
           ref: release
           path: .ci/routes
-          sparse-checkout: repo/pathing/地方特产
+          sparse-checkout: |
+            repo/pathing/地方特产
+            repo/pathing/矿物
           persist-credentials: false
 
       - name: Set up Java 21
@@ -151,6 +158,9 @@ jobs:
           $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
           & $sdkmanager --install 'platforms;android-36.1' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
           if ($LASTEXITCODE -ne 0) { throw 'Android SDK 安装失败' }
+
+      - name: Filter mineral routes
+        run: ./tools/filter-mineral-routes.ps1 -PathingDir .ci/routes/repo/pathing
 
       - name: Download and synchronize map assets
         run: |

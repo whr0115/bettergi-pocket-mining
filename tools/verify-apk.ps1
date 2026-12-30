@@ -40,9 +40,11 @@ try {
         }
         $routes = @($names | Where-Object { $_.StartsWith("assets/pathing/routes/") -and $_.EndsWith(".json") })
         if (-not $routes.Count) { throw "完整版没有特产路线" }
-        if (@($routes | Where-Object { -not $_.StartsWith("assets/pathing/routes/地方特产/") }).Count) {
-            throw "完整版包含非特产路线"
-        }
+        $unexpected = @($routes | Where-Object {
+            -not $_.StartsWith("assets/pathing/routes/地方特产/") -and
+            -not $_.StartsWith("assets/pathing/routes/矿物/")
+        })
+        if ($unexpected.Count) { throw "完整版包含非预期路线：$($unexpected -join ', ')" }
         $reader = [IO.StreamReader]::new($zip.GetEntry("assets/pathing/routes-index.txt").Open(), [Text.Encoding]::UTF8)
         try { $index = @($reader.ReadToEnd() -split '\r?\n' | Where-Object { $_.Trim() -and -not $_.StartsWith('#') }) }
         finally { $reader.Dispose() }
