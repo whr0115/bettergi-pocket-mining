@@ -66,6 +66,9 @@ class MainActivity : AppCompatActivity() {
                 ),
             )
         }
+        findViewById<Button>(R.id.btn_web_cloud).setOnClickListener {
+            startActivity(Intent(this, com.bettergi.pocket.webcloud.WebCloudActivity::class.java))
+        }
         requestNotificationPermissionIfNeeded()
     }
 

@@ -45,6 +45,8 @@ class PathingController(
     private val partyAssets: android.content.res.AssetManager? = null,
     private val onProgress: (PathingProgress) -> Unit = {},
     private val requestRecovery: () -> Boolean = { false },
+    /** 网页版云原神在 App 内 WebView 中运行，无需无障碍与前台应用检测。 */
+    private val webCloudMode: () -> Boolean = { false },
 ) {
     private val lock = Any()
     private var runtime: PathingRuntime? = null
@@ -193,9 +195,15 @@ class PathingController(
         fun refused(reason: String, action: PathingPreflight.Action? = null) =
             RoutePrerequisites(PathingPreflight(reason, action))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return refused("地图追踪需要 Android 8.0 以上")
-        if (!InputAccessibilityService.isConnected()) return refused("无障碍未连接", PathingPreflight.Action.Accessibility)
-        val size = captureSize() ?: return refused(LocationReadoutChecks.NEED_CAPTURE, PathingPreflight.Action.ScreenShare)
-        if (genshinInForeground() == false) return refused(LocationReadoutChecks.GENSHIN_BACKGROUND)
+        val webMode = webCloudMode()
+        if (!webMode && !InputAccessibilityService.isConnected()) {
+            return refused("无障碍未连接", PathingPreflight.Action.Accessibility)
+        }
+        val size = captureSize() ?: return refused(
+            if (webMode) "网页版云原神未就绪" else LocationReadoutChecks.NEED_CAPTURE,
+            if (webMode) null else PathingPreflight.Action.ScreenShare,
+        )
+        if (!webMode && genshinInForeground() == false) return refused(LocationReadoutChecks.GENSHIN_BACKGROUND)
         val layout = try { loadLayout() } catch (e: Exception) {
             return refused("无法读取标定数据：${e.message ?: e.javaClass.simpleName}")
         }
@@ -329,9 +337,9 @@ class PathingController(
 
     /** 设计第 6 节的停止来源：屏幕共享停止、无障碍断开、原神离开前台。 */
     private fun routeStopReason(): String? = when {
-        !frames.isCapturing() -> "屏幕共享已停止"
-        !InputAccessibilityService.isConnected() -> "无障碍已断开"
-        genshinInForeground() == false -> LocationReadoutChecks.GENSHIN_BACKGROUND
+        !frames.isCapturing() -> if (webCloudMode()) "网页版云原神已关闭" else "屏幕共享已停止"
+        !webCloudMode() && !InputAccessibilityService.isConnected() -> "无障碍已断开"
+        !webCloudMode() && genshinInForeground() == false -> LocationReadoutChecks.GENSHIN_BACKGROUND
         else -> null
     }
 

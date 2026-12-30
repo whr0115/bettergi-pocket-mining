@@ -248,6 +248,11 @@ class OverlayWindowController(
             else if (onPathingStart?.invoke() == true) setExpanded(false)
         }
         root.findViewById<View>(R.id.overlay_launch).setOnClickListener { launchGenshinFromButton() }
+        root.findViewById<View>(R.id.overlay_web_cloud).setOnClickListener {
+            setExpanded(false)
+            context.startActivity(Intent(context, com.bettergi.pocket.webcloud.WebCloudActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
         root.findViewById<View>(R.id.overlay_bilibili).setOnClickListener { openBilibiliSpace() }
         root.findViewById<View>(R.id.overlay_exit).setOnClickListener { exitAssistant() }
         root.findViewById<TextView>(R.id.overlay_warning_action).setOnClickListener {

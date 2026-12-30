@@ -151,6 +151,7 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.constraintlayout)
+    implementation(libs.androidx.webkit)
     implementation(libs.opencv)
     implementation(libs.mlkit.text.recognition.chinese)
     testImplementation(libs.junit)

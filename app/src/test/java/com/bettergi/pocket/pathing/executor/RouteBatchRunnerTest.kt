@@ -33,7 +33,7 @@ class RouteBatchRunnerTest {
     private val logs = ArrayList<String>()
     private val statuses = ArrayList<String>()
     private val supported = """{"positions":[{"x":1,"y":2,"action":"log_output"}]}"""
-    private val unsupported = """{"positions":[{"x":1,"y":2,"action":"fight"}]}"""
+    private val unsupported = """{"positions":[{"x":1,"y":2,"action":"up_down_grab_leaf"}]}"""
 
     @Test
     fun `unsupported route is logged and next route still executes`() {
@@ -46,7 +46,7 @@ class RouteBatchRunnerTest {
         }
         assertEquals(listOf("log_output"), executed)
         assertEquals(RouteBatchRunner.Summary(1, 1, 0), summary)
-        assertTrue(logs.any { "跳过路线 不支持" in it && "战斗" in it })
+        assertTrue(logs.any { "跳过路线 不支持" in it && "四叶印" in it })
         assertEquals("2/2 · 可执行", statuses.last())
     }
 

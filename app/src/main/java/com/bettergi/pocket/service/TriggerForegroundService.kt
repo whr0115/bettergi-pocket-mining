@@ -40,6 +40,10 @@ import com.bettergi.pocket.recognition.RecognitionAssets
 import com.bettergi.pocket.settings.TriggerSettings
 import com.bettergi.pocket.settings.TriggerSettingsRepository
 import com.bettergi.pocket.trigger.TriggerEngine
+import com.bettergi.pocket.webcloud.WebCloudFrameDelegate
+import com.bettergi.pocket.webcloud.WebCloudRuntime
+import com.bettergi.pocket.webcloud.WebCloudTouchDelegate
+import com.bettergi.pocket.webcloud.WebCloudActivity
 
 class TriggerForegroundService : Service() {
     private lateinit var settingsRepository: TriggerSettingsRepository
@@ -63,13 +67,16 @@ class TriggerForegroundService : Service() {
     private var shutDown = false
 
     private val settingsListener: (TriggerSettings) -> Unit = { settings ->
-        if (settings.screenShareEnabled) {
-            if (!captureController.isRunning()) {
-                requestCapturePermission()
+        // 网页版云原神走 WebView 抓帧，不受屏幕共享开关影响
+        if (!WebCloudRuntime.active) {
+            if (settings.screenShareEnabled) {
+                if (!captureController.isRunning()) {
+                    requestCapturePermission()
+                }
+                engine.start()
+            } else {
+                stopScreenShare()
             }
-            engine.start()
-        } else {
-            stopScreenShare()
         }
     }
 
@@ -125,28 +132,35 @@ class TriggerForegroundService : Service() {
         pathingRouteStore = PathingRouteStore(applicationContext)
         phoneHud = loadPhoneHud(recognitionAssets)
         pathingController = PathingController(
-            frames = ScreenCaptureFrameSource(captureController),
+            frames = WebCloudFrameDelegate(ScreenCaptureFrameSource(captureController)),
             partyAssets = applicationContext.assets,
             loadLayout = {
                 val assets = MapManager.assets ?: error("地图资源未初始化")
                 PathingLayout.load(assets)
             },
-            genshinInForeground = { InputAccessibilityService.isGenshinInForeground() },
-            log = { message -> overlayController.log(message) },
+            genshinInForeground = {
+                if (WebCloudRuntime.active) true else InputAccessibilityService.isGenshinInForeground()
+            },
+            log = { message ->
+                overlayController.log(message)
+                WebCloudRuntime.notifyLog(message)
+            },
             onReadoutChanged = { running -> overlayController.setPathingRunning(running) },
             onStatus = { text -> overlayController.setPathingStatus(text) },
             onRouteChanged = { running ->
                 overlayController.setRouteRunning(running)
+                WebCloudRuntime.notifyRoute(running)
                 if (!running) debugRecoveryRequested.set(false)
             },
-            captureSize = { captureController.capturedSize() },
+            captureSize = { WebCloudRuntime.captureSize() ?: captureController.capturedSize() },
             pathingSettings = { pathingSettingsRepository.get() },
             loadRoutes = { pathingRouteStore.readRoutes() },
             vision = phoneHud ?: UnavailablePathingVision,
             bigMap = phoneHud ?: UnavailableBigMapUi,
-            touch = PassthroughTouchClient(overlayController),
+            touch = WebCloudTouchDelegate(PassthroughTouchClient(overlayController)),
             onProgress = { overlayController.updateProgress(it) },
             requestRecovery = { BuildConfig.DEBUG && debugRecoveryRequested.compareAndSet(true, false) },
+            webCloudMode = { WebCloudRuntime.active },
         )
         pathingWindow = PathingWindow(
             base = this,
@@ -181,9 +195,28 @@ class TriggerForegroundService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 startInForeground(sharing = captureController.isRunning())
-                overlayController.show()
-                refreshPathingPanel()
-                InputAccessibilityService.promptIfDisconnected(applicationContext)
+                if (WebCloudRuntime.active) {
+                    // 网页版自带控制条，不额外弹悬浮球遮挡游戏画面
+                    refreshPathingPanel()
+                } else {
+                    overlayController.show()
+                    refreshPathingPanel()
+                    InputAccessibilityService.promptIfDisconnected(applicationContext)
+                }
+            }
+            ACTION_WEB_CLOUD_ROUTE -> if (BuildConfig.PATHING_ENABLED && WebCloudRuntime.active) {
+                if (pathingController.isRouteRunning()) {
+                    pathingController.stop()
+                } else {
+                    startInForeground(sharing = false)
+                    pathingController.startRoute()
+                }
+            }
+            ACTION_WEB_CLOUD_OPEN_ROUTES -> if (BuildConfig.PATHING_ENABLED && WebCloudRuntime.active) {
+                pathingWindow.show()
+            }
+            ACTION_WEB_CLOUD_STOP -> if (BuildConfig.PATHING_ENABLED) {
+                pathingController.stop()
             }
             ACTION_PATHING_ROUTE -> refreshPathingPanel()
             ACTION_DEBUG_READOUT -> if (BuildConfig.DEBUG && BuildConfig.PATHING_ENABLED) {
@@ -433,6 +466,9 @@ class TriggerForegroundService : Service() {
         const val ACTION_CAPTURE_RESULT = "com.bettergi.pocket.action.CAPTURE_RESULT"
         const val ACTION_CAPTURE_DENIED = "com.bettergi.pocket.action.CAPTURE_DENIED"
         const val ACTION_PATHING_ROUTE = "com.bettergi.pocket.action.PATHING_ROUTE"
+        const val ACTION_WEB_CLOUD_ROUTE = "com.bettergi.pocket.action.WEB_CLOUD_ROUTE"
+        const val ACTION_WEB_CLOUD_OPEN_ROUTES = "com.bettergi.pocket.action.WEB_CLOUD_OPEN_ROUTES"
+        const val ACTION_WEB_CLOUD_STOP = "com.bettergi.pocket.action.WEB_CLOUD_STOP"
 
         /** 仅 Debug：ADB 广播直接启动坐标显示/停止，便于真机回归。 */
         const val ACTION_DEBUG_READOUT = "com.bettergi.pocket.debug.PATHING_READOUT"

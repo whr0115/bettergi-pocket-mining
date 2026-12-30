@@ -55,9 +55,9 @@ class PathingRouteTest {
     @Test
     fun `rejects unsupported actions and other maps`() {
         val fight = PathingRoutes.parse(
-            """{"info":{"map_name":"Teyvat"},"positions":[{"x":1,"y":2,"type":"target","action":"fight"}]}""",
+            """{"info":{"map_name":"Teyvat"},"positions":[{"x":1,"y":2,"type":"target","action":"up_down_grab_leaf"}]}""",
         )
-        assertEquals("第 1 个点的动作「战斗」不支持，已拒绝整条路线", PathingRoutes.rejectionReason(fight))
+        assertEquals("第 1 个点的动作「四叶印」不支持，已拒绝整条路线", PathingRoutes.rejectionReason(fight))
         val enka = fight.copy(mapName = "Enkanomiya", waypoints = emptyList())
         assertEquals("只支持提瓦特，当前地图是 Enkanomiya", PathingRoutes.rejectionReason(enka))
     }

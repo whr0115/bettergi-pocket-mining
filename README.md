@@ -1,7 +1,8 @@
 # BetterGI Pocket · 矿物版（非官方二改）
 
 > 本仓库是 [babalae/bettergi-pocket](https://github.com/babalae/bettergi-pocket) 的非官方二改版本，
-> 在其基础上补齐矿物路线所需的挖矿与战斗动作，并内置官方脚本仓库的矿物路线。
+> 在其基础上补齐矿物路线所需的挖矿与战斗动作，内置官方脚本仓库的矿物路线，
+> 并新增「网页版云原神」通道（内置 WebView 固定平板分辨率，免 Shizuku / Root / 屏幕共享 / 无障碍）。
 > 上游 BetterGI（[babalae/better-genshin-impact](https://github.com/babalae/better-genshin-impact)）为 GPL-3.0，
 > 本仓库同样以 GPL-3.0 发布，并保留全部上游署名。
 
@@ -16,6 +17,17 @@
 | `tools/sync-pathing-assets.ps1` | 同步「地方特产」与「矿物」两个分类 |
 | `tools/verify-apk.ps1` | 允许 APK 内包含矿物路线 |
 | `.github/workflows/build-apks.yml` | 拉取并过滤矿物路线 |
+| `app/.../webcloud/*`、`assets/webcloud/bridge.js` | 新增网页版云原神：WebView 固定 3040×1904 平板排版、ArrayBuffer 抓帧桥接、MotionEvent 触控注入 |
+| `app/.../PathingController.kt`、`service/TriggerForegroundService.kt` | 帧源与触控按网页版是否激活动态切换；网页版跳过无障碍与前台应用检查 |
+| `MainActivity.kt`、`overlay/*`、`AndroidManifest.xml` | 新增「网页版云游戏」入口与网页版控制条 |
+
+## 网页版云原神（平板分辨率）
+
+从主界面「网页版云游戏」或悬浮面板「网页版云游戏 → 打开」进入。App 内 WebView 打开 `https://ys.mihoyo.com/cloud/m/`，伪装 Android 平板 UA 并注入固定 `3040×1904` viewport，使画面与 `layout.json` 的平板标定同比例；通过 WebMessage ArrayBuffer 直接抽取视频帧（缩放到 1920 宽）并派发 `MotionEvent` 注入触控，因此**不需要 Shizuku / Root / 屏幕共享 / 无障碍权限**即可跑地图追踪。
+
+- 右上角控制条可折叠：「展 / 收」，展开后可「开始采矿」「选路线」「退出」；选路线仍需悬浮窗权限，或事先在主界面选好。
+- 网页版依赖 Android System WebView 的 WebRTC / H.264 支持与 `WebMessageListener`，首次进入请按页面提示登录米哈游账号、排队并进入游戏，再点「开始采矿」。
+- 该通道尚未真机验证，若视频流元素无法抓取或网页无法在 WebView 中运行，控制条会显示探测信息（Chrome 版本、视频尺寸、H264、错误原因）。
 
 ## 已知限制
 
